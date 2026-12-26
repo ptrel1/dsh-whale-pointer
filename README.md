@@ -17,9 +17,9 @@
 | `dsh/` dsh 插件（配置页 + 工具） | ⏳ **未做** | 只是占位（`package.json` 骨架） |
 | **macOS** | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针 |
 | **Windows** | ⏳ **未做** | 计划：分层窗口 WS_EX_LAYERED + SendInput |
-| AT-SPI / 无障碍定位 | ⏳ 未做 | 见 `ptrelskill/devices/yilong15pro/desktop-control.md` |
+| AT-SPI / 无障碍定位 | ⏳ 未做 | 见路线图（按元素名调 action，不出指针） |
 
-**目前的形态**：本机（yilong15pro：Arch / KDE Wayland / RTX4060）上跑通。
+**目前的形态**：Arch / KDE Wayland 上跑通（实测机：KDE Plasma 6 + Wayland）。
 **只验证过 Linux + KDE Wayland**，其它环境没测。
 
 ---
@@ -41,7 +41,7 @@ core/src/main.cpp    Qt6 Widgets + Qt6Svg + LayerShellQt
 
 > 真正"点东西"有两路：
 > - `core/mouse/ai-mouse` —— uinput 注入真指针（绝对坐标，免 sudo，需 `/dev/uinput` ACL）
-> - AT-SPI `doAction`（未做；见 `ptrelskill` 文档）
+> - AT-SPI `doAction`（未做）
 
 ---
 
@@ -138,5 +138,5 @@ echo "800 500" > /tmp/whale-cursor.pos
 
 ## 八、相关
 
-- 设计/踩坑记录：`ptrelskill` 仓库 `devices/yilong15pro/desktop-control.md`
+- 设计/踩坑记录：本文 §五「注意」
 - 上游相关：`whale-cursor` 概念来自 DeepSeek 鲸鱼（"大肥鱼"）
