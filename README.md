@@ -193,6 +193,19 @@ macOS **原生不支持**换光标主题（「系统设置 → 辅助功能 → 
 > 注意：`BigFatFish` 的源是 32px（放大到 32–64pt 可能略糊），`冬装` 那份是 96px 更清楚。
 > 备选：CursorSkin（<https://github.com/chasee9527-cell/cursor-skin>，跨平台 15 态皮肤引擎）。
 
+**无 GUI 时用命令行**（`Mousecape.app/Contents/MacOS/mousecloak`）：
+
+```bash
+mousecloak apply <xxx.cape>     # 应用
+mousecloak reset                # 还原系统光标
+mousecloak export <xxx.cape> -o dir   # cape → PNG sprite sheet（每 cursor 2 张：64 宽 2x / 32 宽 1x）
+mousecloak create <dir> -o x.cape     # 目录 → cape（交互式；⚠️ 实测有 bug：只写出 1 个 cursor）
+```
+
+⚠️ `mousecloak create` 有 bug（`.cape` 里只剩 1 个 cursor）→ 我们用 Python + `plistlib` 直接拼的 `.cape`：
+顶层 `CapeName/Identifier/HiDPI/Animate/Cursors`，每个 cursor = `HotSpotX/HotSpotY/FrameCount/FrameDuration/PointsWide/PointsHigh/Representations`，
+其中 `Representations = [2x sprite-sheet PNG bytes, 1x sprite-sheet PNG bytes]`（竖向拼帧）。
+
 ### 假指针（whale-cursor）
 
 ⚠️ **还没做**。要做的话 macOS 端对应的是：`NSWindow`（`level = .screenSaver` + 忽略鼠标事件）+ `CGEvent` 读/造指针位置。
