@@ -12,6 +12,7 @@
 | `core/` Linux 假指针（layer-shell 覆盖层） | ✅ **可用** | KDE Plasma 6 / Wayland 实测通过 |
 | `core/skins/chubby.svg` 大肥鱼默认皮肤 | ✅ | 静态 SVG |
 | `core/skins/winter/` 冬装大肥鱼动画皮肤 | ✅ | **51 帧 × 50ms**（来自 B 站 UP 4evergr8 的分享包，详见「皮肤与来源」） |
+| `core/skins/mint/` 薄荷小鲸鱼动画皮肤 | ✅ | **12 帧 × 200ms**（来自 `nibushiyigeren123-bot/DeepSeek-mint-cursors`，详见「皮肤与来源」） |
 | `core/mouse/ai-mouse` 真鼠标注入（uinput） | ✅ **Linux 可用** | 绝对坐标；`/dev/uinput` 需有本人 ACL/权限 |
 | 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
 | `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
@@ -54,6 +55,7 @@ dsh-whale-cursor/
 │  ├─ src/main.cpp          # 假指针本体（Linux / Qt6 + layer-shell）
 │  ├─ skins/chubby.svg      # 默认皮肤：大肥鱼（静态 SVG）
 │  ├─ skins/winter/         # 冬装大肥鱼 · 51 帧动画皮肤（*.png）
+│  ├─ skins/mint/           # 薄荷小鲸鱼 · 12 帧动画皮肤（*.png）
 │  ├─ mouse/ai-mouse        # uinput 真鼠标（python-evdev）
 │  └─ preview/              # ⏳ 操作预览服务（占位，未实现）
 ├─ dsh/                     # ⏳ dsh 插件壳（占位：package.json 骨架）
@@ -99,7 +101,7 @@ CONF
 # 4) 可选：换成冬装动画皮肤
 cat >> ~/.config/whale-cursor.conf <<'CONF'
 skin=~/.local/share/whale-cursor/skins/winter
-frame_ms=50
+frame_ms=50      # winter; mint 用 200
 CONF
 
 # 5) 运行（用用户 systemd 起，别让它挂在自己 shell 上）
@@ -139,6 +141,7 @@ echo "800 500" > /tmp/whale-cursor.pos
 | 皮肤 | 文件 | 类型 | 来源 / 许可 |
 |---|---|---|---|
 | **`chubby`**（默认） | `core/skins/chubby.svg` | 静态 SVG（48×48） | 本项目自绘 |
+| **`mint`** | `core/skins/mint/frame_000.png … frame_011.png` | **12 帧动态**（96px 源帧，200ms/帧） | GitHub **`nibushiyigeren123-bot/DeepSeek-mint-cursors`** v1.4.0（[B站 BV1fBpn6jEVb](https://www.bilibili.com/video/BV1fBpn6jEVb)）→ `cursors/deepseek/96/Arrow.ani` 逐帧导出。<br>该仓库 `ASSET_LICENSE.md` 为「大肥鱼项目署名许可 1.0」：**作者 YunYueSama · https://github.com/YunYueSama/codex-deepseek-pet**（仅个人学习/使用） |
 | **`winter`** | `core/skins/winter/frame_000.png … frame_050.png` | **51 帧动态**（96px 源帧，50ms/帧） | B 站 UP **4evergr8** 视频《完全免费 冬装大肥鱼动态鼠标指针》（[BV1zgnz6hEMN](https://www.bilibili.com/video/BV1zgnz6hEMN)）的分享包 `大肥鱼_冬装.zip` → 取「正常选择.ani」逐帧导出。<br>**版权归原作者所有**，本项目仅作个人学习/使用；如原作者要求可随时移除。 |
 
 **皮肤格式**：
@@ -150,7 +153,7 @@ echo "800 500" > /tmp/whale-cursor.pos
 
 ```ini
 skin=~/.local/share/whale-cursor/skins/winter
-frame_ms=50
+frame_ms=50      # winter; mint 用 200
 ```
 
 > 说明：`winter` 用的是 96px 源帧，画的时候缩到 48 逻辑像素（在 1.25 缩放下更清晰）。
