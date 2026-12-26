@@ -193,6 +193,9 @@ macOS **原生不支持**换光标主题（「系统设置 → 辅助功能 → 
 > 注意：`BigFatFish` 的源是 32px（放大到 32–64pt 可能略糊），`冬装` 那份是 96px 更清楚。
 > 备选：CursorSkin（<https://github.com/chasee9527-cell/cursor-skin>，跨平台 15 态皮肤引擎）。
 
+⚠️ **实测坑（macOS）**：如果在「辅助功能 → 显示 → 指针」里自定义过指针颜色（`com.apple.universalaccess` 的 `cursorIsCustomized=1`），
+主题只会对 Dock 等少数区域生效（桌面不变）→ 先「重设颜色」（或 `defaults delete com.apple.universalaccess cursorOutline cursorFill cursorIsCustomized` + `killall cfprefsd`）再重新 apply。
+
 **无 GUI 时用命令行**（`Mousecape.app/Contents/MacOS/mousecloak`）：
 
 ```bash
