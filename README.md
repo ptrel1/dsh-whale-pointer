@@ -10,7 +10,8 @@
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | `core/` Linux 假指针（layer-shell 覆盖层） | ✅ **可用** | KDE Plasma 6 / Wayland 实测通过 |
-| `core/skins/chubby.svg` 大肥鱼默认皮肤 | ✅ | 1 个皮肤；加皮肤 = 加一个 SVG |
+| `core/skins/chubby.svg` 大肥鱼默认皮肤 | ✅ | 静态 SVG |
+| `core/skins/winter/` 冬装大肥鱼动画皮肤 | ✅ | **51 帧 × 50ms**（来自 B 站 UP 4evergr8 的分享包，详见「皮肤与来源」） |
 | `core/mouse/ai-mouse` 真鼠标注入（uinput） | ✅ **Linux 可用** | 绝对坐标；`/dev/uinput` 需有本人 ACL/权限 |
 | 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
 | `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
@@ -51,7 +52,8 @@ core/src/main.cpp    Qt6 Widgets + Qt6Svg + LayerShellQt
 dsh-whale-cursor/
 ├─ core/
 │  ├─ src/main.cpp          # 假指针本体（Linux / Qt6 + layer-shell）
-│  ├─ skins/chubby.svg      # 默认皮肤：大肥鱼
+│  ├─ skins/chubby.svg      # 默认皮肤：大肥鱼（静态 SVG）
+│  ├─ skins/winter/         # 冬装大肥鱼 · 51 帧动画皮肤（*.png）
 │  ├─ mouse/ai-mouse        # uinput 真鼠标（python-evdev）
 │  └─ preview/              # ⏳ 操作预览服务（占位，未实现）
 ├─ dsh/                     # ⏳ dsh 插件壳（占位：package.json 骨架）
@@ -83,7 +85,7 @@ g++ -O2 -fPIC core/src/main.cpp -o ~/.local/bin/whale-cursor \
 
 # 2) 装皮肤
 mkdir -p ~/.local/share/whale-cursor/skins
-cp core/skins/chubby.svg ~/.local/share/whale-cursor/skins/
+cp -r core/skins/* ~/.local/share/whale-cursor/skins/   # chubby.svg + winter/ 一起装
 
 # 3) 配置（可选）
 cat > ~/.config/whale-cursor.conf <<'CONF'
@@ -94,7 +96,13 @@ idle_opacity=0.20   # 静置时的不透明度（0.0~1.0）
 # skin=/path/to/other.svg   # 换皮肤（不写 = ~/.local/share/whale-cursor/skins/chubby.svg）
 CONF
 
-# 4) 运行（用用户 systemd 起，别让它挂在自己 shell 上）
+# 4) 可选：换成冬装动画皮肤
+cat >> ~/.config/whale-cursor.conf <<'CONF'
+skin=~/.local/share/whale-cursor/skins/winter
+frame_ms=50
+CONF
+
+# 5) 运行（用用户 systemd 起，别让它挂在自己 shell 上）
 systemd-run --user --unit=whale-cursor --collect \
   --setenv=WAYLAND_DISPLAY=wayland-1 \
   --setenv=XDG_RUNTIME_DIR=/run/user/$(id -u) \
@@ -121,14 +129,38 @@ echo "800 500" > /tmp/whale-cursor.pos
 | `idle_seconds` | `3.0` | 多久不动开始渐隐 |
 | `fade_seconds` | `0.8` | 渐隐/复显过渡时长 |
 | `idle_opacity` | `0.20` | 静置时的不透明度 |
-| `skin` | `~/.local/share/whale-cursor/skins/chubby.svg` | 皮肤 SVG 路径 |
+| `skin` | `~/.local/share/whale-cursor/skins/chubby.svg` | 皮肤：`.svg` 文件 或 **目录**（`*.png` 帧序列=动画） |
+| `frame_ms` | `50` | 动图皮肤：每帧时长（毫秒） |
+
+---
+
+## 皮肤与来源（skins）
+
+| 皮肤 | 文件 | 类型 | 来源 / 许可 |
+|---|---|---|---|
+| **`chubby`**（默认） | `core/skins/chubby.svg` | 静态 SVG（48×48） | 本项目自绘 |
+| **`winter`** | `core/skins/winter/frame_000.png … frame_050.png` | **51 帧动态**（96px 源帧，50ms/帧） | B 站 UP **4evergr8** 视频《完全免费 冬装大肥鱼动态鼠标指针》（[BV1zgnz6hEMN](https://www.bilibili.com/video/BV1zgnz6hEMN)）的分享包 `大肥鱼_冬装.zip` → 取「正常选择.ani」逐帧导出。<br>**版权归原作者所有**，本项目仅作个人学习/使用；如原作者要求可随时移除。 |
+
+**皮肤格式**：
+
+- `.svg` 文件 → 静态皮肤（`QSvgRenderer` 画 48×48）
+- **目录**（里含 `*.png`，按文件名排序）→ 动图皮肤，按 `frame_ms` 逐帧循环
+
+**换皮肤**（`~/.config/whale-cursor.conf`）：
+
+```ini
+skin=~/.local/share/whale-cursor/skins/winter
+frame_ms=50
+```
+
+> 说明：`winter` 用的是 96px 源帧，画的时候缩到 48 逻辑像素（在 1.25 缩放下更清晰）。
 
 ---
 
 ## 七、路线图（待办）
 
 - [ ] **预览服务** `core/preview/`：`127.0.0.1:5018` → `/` 预览页、`/stream` MJPEG、`/state`；截屏走 `org.kde.KWin.ScreenShot2`（内存 BGRA→JPEG，不落盘）
-- [ ] **多皮肤**：`skins/` 目录 + 配置页选择（大肥鱼自己设计）
+- [x] **多皮肤**：`chubby.svg`（静态）+ `winter/`（51 帧动画）→ 下一步做「配置页选择」
 - [ ] **dsh 插件** `dsh/`：`dsh-whale-cursor`（`dsh plugin --profile web add` 安装），提供**配置页**（ease/idle/opacity/skin）+ 工具（cursor_move / screenshot / click）
 - [ ] **AT-SPI 元素定位**（"按名字点按钮"，零指针）
 - [ ] **macOS 支持**：悬浮层窗口（NSWindow level）+ CGEvent

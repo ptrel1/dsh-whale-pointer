@@ -11,6 +11,10 @@
 #include <QPainter>
 #include <QTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QPixmap>
+#include <QVector>
 #include <QDir>
 #include <QScreen>
 #include <QWindow>
@@ -43,7 +47,8 @@ struct Cfg {
     double idleSeconds = 3.0;     // 多久不动开始渐隐
     double fadeSeconds = 0.8;     // 渐隐/复显过渡时长
     double idleOpacity = 0.20;    // 静置时的不透明度
-    QString skin;                 // 皮肤 SVG 路径（空 = 默认）
+    double frameMs = 50.0;        // 动图皮肤：每帧时长（毫秒）
+    QString skin;                 // 皮肤：.svg 文件 或 目录（里面按文件名排序的 *.png 帧）
 };
 
 static QString defaultSkinPath() {
@@ -66,6 +71,7 @@ static Cfg loadCfg() {
         if (h >= 0 && !v.trimmed().startsWith('#')) v = v.left(h);
         v = v.trimmed();
         if (k == "skin") { if (!v.isEmpty()) c.skin = v; continue; }
+        if (k == "frame_ms") { c.frameMs = qMax(10.0, v.toDouble()); continue; }
         bool ok = false; double d = v.toDouble(&ok);
         if (!ok) continue;
         if (k == "ease_ms") c.easeMs = d;
@@ -95,6 +101,8 @@ public:
     qint64 lastActiveMs = 0;
     bool inited = false;
     QSvgRenderer *renderer = nullptr;
+    QVector<QPixmap> frames;      // 动图皮肤（目录皮肤）：按文件名排序的帧
+    int frameIdx = 0;
 
     CursorWin() {
         setWindowFlags(Qt::FramelessWindowHint | Qt::Tool);
@@ -104,20 +112,37 @@ public:
         setWindowFlag(Qt::WindowTransparentForInput, true);
         cfg = loadCfg();
 
-        QByteArray svg(kFallbackSvg);
-        QFile f(cfg.skin);
-        if (f.open(QIODevice::ReadOnly)) {
-            QByteArray fromFile = f.readAll();
-            if (fromFile.contains("<svg")) svg = fromFile;   // 文件可用 → 用皮肤文件
+        // 皮肤可以是目录（*.png 帧序列，动图）或 .svg 单帧
+        if (QFileInfo(cfg.skin).isDir()) {
+            const QStringList pngs = QDir(cfg.skin).entryList(QStringList() << "*.png",
+                                                              QDir::Files, QDir::Name);
+            for (const QString &n : pngs) {
+                QPixmap pm(QDir(cfg.skin).filePath(n));
+                if (!pm.isNull()) frames.append(pm);
+            }
         }
-        renderer = new QSvgRenderer(svg, this);
+        if (frames.isEmpty()) {
+            QByteArray svg(kFallbackSvg);
+            QFile f(cfg.skin);
+            if (f.open(QIODevice::ReadOnly)) {
+                QByteArray fromFile = f.readAll();
+                if (fromFile.contains("<svg")) svg = fromFile;   // .svg 皮肤
+            }
+            renderer = new QSvgRenderer(svg, this);
+        }
     }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.setOpacity(qBound(0.0, opacity, 1.0));
-        if (renderer) renderer->render(&p, QRectF(curX, curY, 48, 48));
+        if (!frames.isEmpty()) {
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.drawPixmap(QRectF(curX, curY, 48, 48), frames.at(frameIdx % frames.size()),
+                         QRectF(frames.at(frameIdx % frames.size()).rect()));
+        } else if (renderer) {
+            renderer->render(&p, QRectF(curX, curY, 48, 48));
+        }
     }
 };
 
@@ -173,6 +198,9 @@ int main(int argc, char **argv) {
         double tf = qMax(0.01, w.cfg.fadeSeconds);
         w.opacity += (wantOp - w.opacity) * (1.0 - qExp(-dt / tf));
 
+        if (!w.frames.isEmpty()) {          // 动图皮肤：按 frameMs 逐帧
+            w.frameIdx = int(now / qMax(10.0, w.cfg.frameMs)) % w.frames.size();
+        }
         w.update();
     });
     t.start(16);
