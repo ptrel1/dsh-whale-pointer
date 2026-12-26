@@ -18,7 +18,8 @@
 | 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
 | `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
 | `dsh/` dsh 插件（配置页 + 工具） | ⏳ **未做** | 只是占位（`package.json` 骨架） |
-| **macOS** | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针 |
+| **macOS** 假指针 | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针（详见「跨平台：macOS」） |
+| **macOS 系统光标** | ✅ **可行（第三方工具）** | 用 Mousecape-swiftUI 导入 `.ani`，见「跨平台：macOS」 |
 | **Windows** | ⏳ **未做** | 计划：分层窗口 WS_EX_LAYERED + SendInput |
 | AT-SPI / 无障碍定位 | ⏳ 未做 | 见路线图（按元素名调 action，不出指针） |
 
@@ -35,7 +36,7 @@ core/src/main.cpp    Qt6 Widgets + Qt6Svg + LayerShellQt
        └─ 在里面按坐标画 SVG 皮肤（默认 48×48 大肥鱼）
             ├─ 目标坐标来自 /tmp/whale-cursor.pos（逻辑像素）
             ├─ 指数缓动（不瞬移）
-            └─ 静置 >idle_seconds → 渐隐到 idle_opacity
+            └─ 静置 >idle_seconds → 渐隐到 idle_opacity；>hide_seconds → 完全隐藏(0)
 ```
 
 - **不碰你的真指针**：这是覆盖层，不是系统光标
@@ -133,6 +134,7 @@ echo "800 500" > /tmp/whale-cursor.pos
 | `idle_seconds` | `3.0` | 多久不动开始渐隐 |
 | `fade_seconds` | `0.8` | 渐隐/复显过渡时长 |
 | `idle_opacity` | `0.20` | 静置时的不透明度 |
+| `hide_seconds` | `1800` | 多久不动**完全隐藏**（不透明度 0）；`0` = 不隐藏 |
 | `skin` | `~/.local/share/whale-cursor/skins/chubby.svg` | 皮肤：`.svg` 文件 或 **目录**（`*.png` 帧序列=动画） |
 | `frame_ms` | `50` | 动图皮肤：每帧时长（毫秒） |
 
@@ -171,6 +173,29 @@ frame_ms=50
 （工具在 `tools/whale-cursor-skin`，装到 `~/.local/bin/`；每套皮肤目录里有个 `skin.json`：`name` / `frame_ms` / `source`）
 
 > 说明：`winter` 用的是 96px 源帧，画的时候缩到 48 逻辑像素（在 1.25 缩放下更清晰）。
+
+---
+
+## 跨平台：macOS
+
+### 系统光标（可以，靠第三方工具）
+
+macOS **原生不支持**换光标主题（「系统设置 → 辅助功能 → 显示 → 光标」只能调大小/描边）。
+用开源的 **[Mousecape-swiftUI](https://github.com/sdmj76/Mousecape-swiftUI)**（macOS 14+，Intel + Apple Silicon 通用）：
+
+1. 下载 [最新 release](https://github.com/sdmj76/Mousecape-swiftUI/releases/latest) → 解压 → 拖进「应用程序」
+2. 首次运行授权：**系统设置 → 隐私与安全性 → 辅助功能**（完全磁盘访问）
+3. 把 Windows 光标包里的 **`.ani` / `.cur` 拖进 Mousecape**（它支持一键转换、映射 85% 的 macOS 光标类型）
+   - `大肥鱼_冬装.zip` → `大肥鱼_冬装/正常选择.ani` 等 12 个
+   - `大肥鱼.zip` → `BigFatFish/pointer.ani` 等 11 个（`install.inf` 里 `Arrow=pointer.ani`）
+4. 选中主题 → **应用** → 在设置里打开**开机自动应用**
+
+> 注意：`BigFatFish` 的源是 32px（放大到 32–64pt 可能略糊），`冬装` 那份是 96px 更清楚。
+> 备选：CursorSkin（<https://github.com/chasee9527-cell/cursor-skin>，跨平台 15 态皮肤引擎）。
+
+### 假指针（whale-cursor）
+
+⚠️ **还没做**。要做的话 macOS 端对应的是：`NSWindow`（`level = .screenSaver` + 忽略鼠标事件）+ `CGEvent` 读/造指针位置。
 
 ---
 

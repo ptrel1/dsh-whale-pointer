@@ -46,6 +46,7 @@ struct Cfg {
     double easeMs = 90.0;         // 缓动时间常数（毫秒）
     double idleSeconds = 3.0;     // 多久不动开始渐隐
     double fadeSeconds = 0.8;     // 渐隐/复显过渡时长
+    double hideSeconds = 1800.0;  // 多久不动完全隐藏（0 不透明度）
     double idleOpacity = 0.20;    // 静置时的不透明度
     double frameMs = 50.0;        // 动图皮肤：每帧时长（毫秒）
     QString skin;                 // 皮肤：.svg 文件 或 目录（里面按文件名排序的 *.png 帧）
@@ -76,6 +77,7 @@ static Cfg loadCfg() {
         if (!ok) continue;
         if (k == "ease_ms") c.easeMs = d;
         else if (k == "idle_seconds") c.idleSeconds = d;
+        else if (k == "hide_seconds") c.hideSeconds = d;
         else if (k == "fade_seconds") c.fadeSeconds = d;
         else if (k == "idle_opacity") c.idleOpacity = d;
     }
@@ -193,8 +195,12 @@ int main(int argc, char **argv) {
         w.curY += (w.tgtY - w.curY) * k;
 
         // 渐隐 / 渐显
-        double wantOp = (now - w.lastActiveMs) > w.cfg.idleSeconds * 1000.0
-                            ? w.cfg.idleOpacity : 1.0;
+        double idleMs = now - w.lastActiveMs;
+        double wantOp = 1.0;
+        if (w.cfg.hideSeconds > 0 && idleMs > w.cfg.hideSeconds * 1000.0)
+            wantOp = 0.0;                                  // 长时间不动 → 完全隐藏
+        else if (idleMs > w.cfg.idleSeconds * 1000.0)
+            wantOp = w.cfg.idleOpacity;
         double tf = qMax(0.01, w.cfg.fadeSeconds);
         w.opacity += (wantOp - w.opacity) * (1.0 - qExp(-dt / tf));
 
