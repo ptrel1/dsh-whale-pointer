@@ -152,12 +152,23 @@ echo "800 500" > /tmp/whale-cursor.pos
 - `.svg` 文件 → 静态皮肤（`QSvgRenderer` 画 48×48）
 - **目录**（里含 `*.png`，按文件名排序）→ 动图皮肤，按 `frame_ms` 逐帧循环
 
-**换皮肤**（`~/.config/whale-cursor.conf`）：
+**换皮肤** —— 用自带的小工具（会读 `skin.json` 的 `frame_ms` 并重启服务）：
+
+```bash
+whale-cursor-skin            # 列出皮肤（当前 + 可用）
+whale-cursor-skin winter     # 切到冬装大肥鱼
+whale-cursor-skin bigfatfish # 切回大肥鱼·抱臂
+whale-cursor-skin chubby     # 静态 SVG
+```
+
+等价的手工写法（`~/.config/whale-cursor.conf`）：
 
 ```ini
 skin=~/.local/share/whale-cursor/skins/winter
-frame_ms=50      # winter; mint 用 200
+frame_ms=50
 ```
+
+（工具在 `tools/whale-cursor-skin`，装到 `~/.local/bin/`；每套皮肤目录里有个 `skin.json`：`name` / `frame_ms` / `source`）
 
 > 说明：`winter` 用的是 96px 源帧，画的时候缩到 48 逻辑像素（在 1.25 缩放下更清晰）。
 

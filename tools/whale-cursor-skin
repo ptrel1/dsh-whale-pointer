@@ -1,0 +1,88 @@
+#!/bin/sh
+# whale-cursor-skin — 切换「大肥鱼指针」的皮肤
+#
+# 用法:
+#   whale-cursor-skin            # 列出可用皮肤（= list）
+#   whale-cursor-skin <皮肤名>   # 切换（改 ~/.config/whale-cursor.conf 并重启服务）
+#
+# 皮肤目录：~/.local/share/whale-cursor/skins/
+#   - <name>/    目录皮肤（*.png 帧序列，本地有 skin.json 给 frame_ms）
+#   - <name>.svg 静态 SVG 皮肤
+set -eu
+
+SKINS="${WHALE_CURSOR_SKINS:-$HOME/.local/share/whale-cursor/skins}"
+CONF="${WHALE_CURSOR_CONF:-$HOME/.config/whale-cursor.conf}"
+
+list_skins() {
+    for d in "$SKINS"/*/; do
+        [ -d "$d" ] || continue
+        n=$(basename "$d")
+        if [ -f "$d/skin.json" ]; then
+            python3 - "$d/skin.json" "$n" <<'PY'
+import json, sys
+try:
+    j = json.load(open(sys.argv[1]))
+    print(f"  {sys.argv[2]:12s} {j.get('name','')}  (frame_ms={j.get('frame_ms','?')})  {j.get('source','')}")
+except Exception:
+    print(f"  {sys.argv[2]:12s}")
+PY
+        else
+            echo "  $n"
+        fi
+    done
+    for f in "$SKINS"/*.svg; do
+        [ -f "$f" ] || continue
+        echo "  $(basename "$f" .svg)        (静态 SVG)"
+    done
+}
+
+cur=$(grep -E '^skin=' "$CONF" 2>/dev/null | head -1 | cut -d= -f2- || true)
+
+if [ $# -eq 0 ] || [ "$1" = "list" ]; then
+    echo "当前皮肤: ${cur:-（未设置）}"
+    echo "可用皮肤:"
+    list_skins
+    exit 0
+fi
+
+name=$1
+if [ -d "$SKINS/$name" ]; then
+    new_skin="$SKINS/$name"
+    frame_ms=$(python3 - "$SKINS/$name/skin.json" <<'PY' 2>/dev/null || true
+import json, sys
+print(json.load(open(sys.argv[1])).get("frame_ms", ""))
+PY
+)
+elif [ -f "$SKINS/$name.svg" ]; then
+    new_skin="$SKINS/$name.svg"
+    frame_ms=""
+else
+    echo "没有这个皮肤: $name" >&2
+    list_skins >&2
+    exit 2
+fi
+
+# 写配置（保留其它键）
+touch "$CONF"
+if grep -qE '^skin=' "$CONF"; then
+    sed -i "s|^skin=.*|skin=$new_skin|" "$CONF"
+else
+    printf '\nskin=%s\n' "$new_skin" >> "$CONF"
+fi
+if [ -n "${frame_ms:-}" ]; then
+    if grep -qE '^frame_ms=' "$CONF"; then
+        sed -i "s|^frame_ms=.*|frame_ms=$frame_ms|" "$CONF"
+    else
+        printf 'frame_ms=%s\n' "$frame_ms" >> "$CONF"
+    fi
+fi
+
+# 重启服务（systemd --user）
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+if systemctl --user is-active --quiet whale-cursor 2>/dev/null; then
+    systemctl --user restart whale-cursor
+    echo "已切换皮肤 → $name（$new_skin） 并重启 whale-cursor"
+else
+    echo "已写入配置 → $name（$new_skin）；whale-cursor 服务当前未运行，需手动启动"
+fi
