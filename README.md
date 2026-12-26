@@ -1,0 +1,142 @@
+# dsh-whale-cursor · 大肥鱼指针
+
+> **AI 自己的鼠标** —— 一条蓝色大肥鱼（DeepSeek 鲸鱼），飘在桌面最上层告诉你"我在看哪儿"。
+> 跨平台核心 + dsh 插件外壳；皮肤可换。
+
+---
+
+## 一、开发状态（2026-12-26）
+
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| `core/` Linux 假指针（layer-shell 覆盖层） | ✅ **可用** | KDE Plasma 6 / Wayland 实测通过 |
+| `core/skins/chubby.svg` 大肥鱼默认皮肤 | ✅ | 1 个皮肤；加皮肤 = 加一个 SVG |
+| `core/mouse/ai-mouse` 真鼠标注入（uinput） | ✅ **Linux 可用** | 绝对坐标；`/dev/uinput` 需有本人 ACL/权限 |
+| 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
+| `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
+| `dsh/` dsh 插件（配置页 + 工具） | ⏳ **未做** | 只是占位（`package.json` 骨架） |
+| **macOS** | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针 |
+| **Windows** | ⏳ **未做** | 计划：分层窗口 WS_EX_LAYERED + SendInput |
+| AT-SPI / 无障碍定位 | ⏳ 未做 | 见 `ptrelskill/devices/yilong15pro/desktop-control.md` |
+
+**目前的形态**：本机（yilong15pro：Arch / KDE Wayland / RTX4060）上跑通。
+**只验证过 Linux + KDE Wayland**，其它环境没测。
+
+---
+
+## 二、是什么
+
+```
+core/src/main.cpp    Qt6 Widgets + Qt6Svg + LayerShellQt
+  └─ 全屏透明 layer-shell 覆盖层（LayerOverlay）
+       └─ 在里面按坐标画 SVG 皮肤（默认 48×48 大肥鱼）
+            ├─ 目标坐标来自 /tmp/whale-cursor.pos（逻辑像素）
+            ├─ 指数缓动（不瞬移）
+            └─ 静置 >idle_seconds → 渐隐到 idle_opacity
+```
+
+- **不碰你的真指针**：这是覆盖层，不是系统光标
+- **点击穿透**：`Qt::WindowTransparentForInput` + `WA_TransparentForMouseEvents`（实测右键网页菜单正常弹出）
+- **不抢焦点**：`setKeyboardInteractivity(None)` + `WA_ShowWithoutActivating`
+
+> 真正"点东西"有两路：
+> - `core/mouse/ai-mouse` —— uinput 注入真指针（绝对坐标，免 sudo，需 `/dev/uinput` ACL）
+> - AT-SPI `doAction`（未做；见 `ptrelskill` 文档）
+
+---
+
+## 三、目录
+
+```
+dsh-whale-cursor/
+├─ core/
+│  ├─ src/main.cpp          # 假指针本体（Linux / Qt6 + layer-shell）
+│  ├─ skins/chubby.svg      # 默认皮肤：大肥鱼
+│  ├─ mouse/ai-mouse        # uinput 真鼠标（python-evdev）
+│  └─ preview/              # ⏳ 操作预览服务（占位，未实现）
+├─ dsh/                     # ⏳ dsh 插件壳（占位：package.json 骨架）
+└─ README.md
+```
+
+---
+
+## 四、依赖（Linux / KDE Wayland）
+
+| 依赖 | 用途 | Arch 包 |
+|---|---|---|
+| Qt6 Widgets / Gui / Core | 窗口 + 绘制 | `qt6-base` |
+| Qt6 SVG | 渲染皮肤 SVG | `qt6-svg` |
+| LayerShellQt | wlr-layer-shell 接入 | `layer-shell-qt` |
+| g++ / pkg-config | 编译 | `g++` `pkgconf` |
+| python-evdev（`ai-mouse` 用） | uinput 注入 | `python-evdev` |
+
+系统：KDE Plasma 6 · Wayland（需要合成器支持 `zwlr_layer_shell_v1`）。
+
+---
+
+## 五、编译 / 安装 / 运行
+
+```bash
+# 1) 编译
+g++ -O2 -fPIC core/src/main.cpp -o ~/.local/bin/whale-cursor \
+    $(pkg-config --cflags --libs Qt6Widgets Qt6Svg) -lLayerShellQtInterface
+
+# 2) 装皮肤
+mkdir -p ~/.local/share/whale-cursor/skins
+cp core/skins/chubby.svg ~/.local/share/whale-cursor/skins/
+
+# 3) 配置（可选）
+cat > ~/.config/whale-cursor.conf <<'CONF'
+ease_ms=90          # 缓动时间常数（毫秒，越大越"肉"）
+idle_seconds=3.0    # 多久不动开始渐隐
+fade_seconds=0.8    # 渐隐/复显过渡时长
+idle_opacity=0.20   # 静置时的不透明度（0.0~1.0）
+# skin=/path/to/other.svg   # 换皮肤（不写 = ~/.local/share/whale-cursor/skins/chubby.svg）
+CONF
+
+# 4) 运行（用用户 systemd 起，别让它挂在自己 shell 上）
+systemd-run --user --unit=whale-cursor --collect \
+  --setenv=WAYLAND_DISPLAY=wayland-1 \
+  --setenv=XDG_RUNTIME_DIR=/run/user/$(id -u) \
+  --setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus \
+  ~/.local/bin/whale-cursor
+
+# 5) 移动它：改目标坐标（逻辑像素）
+echo "800 500" > /tmp/whale-cursor.pos
+```
+
+**注意（踩过的坑）**：
+
+- ⚠️ **坐标是逻辑像素**：屏幕 `scale=1.25` 时，物理像素 = 逻辑 × 1.25
+- ⚠️ **`LayerShellQt::Window::setMargins` 在 show 之后不生效** → 所以不是"移动窗口"，而是**全屏层 + 内部重绘**（`update()`）
+- ⚠️ 全屏层必须 `WindowTransparentForInput`，否则会挡死点击
+
+---
+
+## 六、配置项
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `ease_ms` | `90` | 缓动时间常数（指数平滑） |
+| `idle_seconds` | `3.0` | 多久不动开始渐隐 |
+| `fade_seconds` | `0.8` | 渐隐/复显过渡时长 |
+| `idle_opacity` | `0.20` | 静置时的不透明度 |
+| `skin` | `~/.local/share/whale-cursor/skins/chubby.svg` | 皮肤 SVG 路径 |
+
+---
+
+## 七、路线图（待办）
+
+- [ ] **预览服务** `core/preview/`：`127.0.0.1:5018` → `/` 预览页、`/stream` MJPEG、`/state`；截屏走 `org.kde.KWin.ScreenShot2`（内存 BGRA→JPEG，不落盘）
+- [ ] **多皮肤**：`skins/` 目录 + 配置页选择（大肥鱼自己设计）
+- [ ] **dsh 插件** `dsh/`：`dsh-whale-cursor`（`dsh plugin --profile web add` 安装），提供**配置页**（ease/idle/opacity/skin）+ 工具（cursor_move / screenshot / click）
+- [ ] **AT-SPI 元素定位**（"按名字点按钮"，零指针）
+- [ ] **macOS 支持**：悬浮层窗口（NSWindow level）+ CGEvent
+- [ ] **Windows 支持**：分层窗口（`WS_EX_LAYERED|WS_EX_TRANSPARENT`）+ `SendInput`
+
+---
+
+## 八、相关
+
+- 设计/踩坑记录：`ptrelskill` 仓库 `devices/yilong15pro/desktop-control.md`
+- 上游相关：`whale-cursor` 概念来自 DeepSeek 鲸鱼（"大肥鱼"）

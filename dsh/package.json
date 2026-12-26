@@ -1,0 +1,12 @@
+{
+  "name": "dsh-whale-cursor",
+  "version": "0.0.1",
+  "description": "大肥鱼指针 —— AI 桌面指针的 dsh 插件（配置页 + 工具）。状态：骨架/未实现。",
+  "type": "module",
+  "main": "index.js",
+  "dsh": {
+    "bundle": true
+  },
+  "keywords": ["dsh", "dsh-plugin", "cursor", "desktop"],
+  "private": true
+}

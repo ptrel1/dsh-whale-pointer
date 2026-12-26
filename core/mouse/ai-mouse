@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""ai-mouse — 用 /dev/uinput 造一个虚拟鼠标（a1 有 /dev/uinput ACL，不用 sudo）
+
+用法:
+  ai-mouse move X Y          # 移到绝对坐标（屏幕像素）
+  ai-mouse click             # 左键单击
+  ai-mouse rclick            # 右键单击
+  ai-mouse dclick            # 左键双击
+  ai-mouse wheel N           # 滚轮 N 格（正=上）
+  ai-mouse info              # 打印屏幕尺寸
+
+说明:
+  - 用 ABS_X/ABS_Y 绝对轴（像 QEMU usb-tablet）→ 直接映射到屏幕像素
+  - 设备每次调用临时创建、退出即消失
+"""
+import sys
+import time
+
+from evdev import AbsInfo, UInput, ecodes as e
+
+W, H = 2560, 1600   # 本机屏幕（kscreen / xrandr 实测）
+
+
+def make_mouse():
+    cap = {
+        e.EV_ABS: [
+            (e.ABS_X, AbsInfo(0, 0, W - 1, 0, 0, 0)),
+            (e.ABS_Y, AbsInfo(0, 0, H - 1, 0, 0, 0)),
+        ],
+        e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE],
+    }
+    return UInput(cap, name="ai-mouse")
+
+
+def move(ui, x, y):
+    ui.write(e.EV_ABS, e.ABS_X, max(0, min(W - 1, int(x))))
+    ui.write(e.EV_ABS, e.ABS_Y, max(0, min(H - 1, int(y))))
+    ui.syn()
+    time.sleep(0.05)
+
+
+def click(ui, btn=e.BTN_LEFT, n=1):
+    for _ in range(n):
+        ui.write(e.EV_KEY, btn, 1)
+        ui.syn()
+        time.sleep(0.05)
+        ui.write(e.EV_KEY, btn, 0)
+        ui.syn()
+        time.sleep(0.05)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return 1
+    cmd = sys.argv[1]
+    if cmd == "info":
+        print(f"screen {W}x{H}")
+        return 0
+
+    ui = make_mouse()
+    try:
+        if cmd == "move" and len(sys.argv) == 4:
+            move(ui, sys.argv[2], sys.argv[3])
+            print(f"moved -> {sys.argv[2]},{sys.argv[3]}")
+        elif cmd == "click":
+            click(ui)
+            print("click")
+        elif cmd == "rclick":
+            click(ui, e.BTN_RIGHT)
+            print("rclick")
+        elif cmd == "dclick":
+            click(ui, n=2)
+            print("dclick")
+        elif cmd == "wheel":
+            n = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+            ui.write(e.EV_REL, e.REL_WHEEL, n)
+            ui.syn()
+            print(f"wheel {n}")
+        elif cmd == "moveclick" and len(sys.argv) == 4:
+            move(ui, sys.argv[2], sys.argv[3])
+            click(ui)
+            print(f"moveclick {sys.argv[2]},{sys.argv[3]}")
+        else:
+            print(__doc__)
+            return 2
+    finally:
+        time.sleep(0.2)
+        ui.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
