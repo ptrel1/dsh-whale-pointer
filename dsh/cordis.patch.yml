@@ -1,0 +1,6 @@
+# dsh-whale-cursor bundle patch layer: declares the plugin's own loader row.
+# The row name resolves from the profile's own node_modules, where
+# `dsh plugin --profile web add <path>` installed this package.
+- insert:
+    - id: whale-cursor
+      name: dsh-whale-cursor

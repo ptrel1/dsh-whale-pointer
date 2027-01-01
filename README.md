@@ -17,7 +17,7 @@
 | `core/mouse/ai-mouse` 真鼠标注入（uinput） | ✅ **Linux 可用** | 绝对坐标；`/dev/uinput` 需有本人 ACL/权限 |
 | 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
 | `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
-| `dsh/` dsh 插件（配置页 + 工具） | ⏳ **未做** | 只是占位（`package.json` 骨架） |
+| `dsh/` dsh 插件（配置页 + 屏幕截图预览 + 工具） | ✅ **可用（dsh3 验证 2027-01-01）** | 见「dsh 插件」：配置页中间=屏幕截图；`/api/whale-cursor/*` 5 个接口 |
 | **macOS** 假指针 | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针（详见「跨平台：macOS」） |
 | **macOS 系统光标** | ✅ **可行（第三方工具）** | 用 Mousecape-swiftUI 导入 `.ani`，见「跨平台：macOS」 |
 | **Windows** | ⏳ **未做** | 计划：分层窗口 WS_EX_LAYERED + SendInput |
@@ -61,7 +61,7 @@ dsh-whale-cursor/
 │  ├─ skins/bigfatfish/     # 大肥鱼（抱臂款）· 23 帧动画皮肤（*.png）
 │  ├─ mouse/ai-mouse        # uinput 真鼠标（python-evdev）
 │  └─ preview/              # ⏳ 操作预览服务（占位，未实现）
-├─ dsh/                     # ⏳ dsh 插件壳（占位：package.json 骨架）
+├─ dsh/                     # ✅ dsh 插件（lib/index.js 宿主 · lib/client.js 插件页 · test/）
 └─ README.md
 ```
 
@@ -219,10 +219,53 @@ mousecloak create <dir> -o x.cape     # 目录 → cape（交互式；⚠️ 实
 
 - [ ] **预览服务** `core/preview/`：`127.0.0.1:5018` → `/` 预览页、`/stream` MJPEG、`/state`；截屏走 `org.kde.KWin.ScreenShot2`（内存 BGRA→JPEG，不落盘）
 - [x] **多皮肤**：`chubby.svg`（静态）+ `winter/`（51 帧动画）→ 下一步做「配置页选择」
-- [ ] **dsh 插件** `dsh/`：`dsh-whale-cursor`（`dsh plugin --profile web add` 安装），提供**配置页**（ease/idle/opacity/skin）+ 工具（cursor_move / screenshot / click）
+- [x] **dsh 插件** `dsh/`：`dsh-whale-cursor` —— 配置页（ease/idle/opacity/hide_seconds/skin）+ **屏幕截图预览（插件页中间）** + 工具（cursor_move / screenshot / click）
 - [ ] **AT-SPI 元素定位**（"按名字点按钮"，零指针）
 - [ ] **macOS 支持**：悬浮层窗口（NSWindow level）+ CGEvent
 - [ ] **Windows 支持**：分层窗口（`WS_EX_LAYERED|WS_EX_TRANSPARENT`）+ `SendInput`
+
+
+---
+
+## dsh 插件（`dsh/` · `dsh-whale-cursor` 0.1.0）
+
+`dsh/` 是一个标准 DSH bundle 插件（`package.json` 的 `dsh.bundle.patch` → `cordis.patch.yml`）。
+在 dsh 的**插件详情页**里渲染一块面板（`lib/client.js`）：
+
+```
+┌──────────────────────────────────────────────┐
+│  屏幕截图预览（大图，居中）                    │  ← 点图 = 把鼠标移过去
+│  [刷新截图]  [x] 自动刷新(30s)  12:00:01 2560×1600 │
+├──────────────────────────────────────────────┤
+│  缓动 ease_ms / 静止渐隐 idle_seconds / …      │
+│  皮肤下拉 + [保存]                             │
+└──────────────────────────────────────────────┘
+```
+
+### 接口（host 侧，`lib/index.js`，前缀 `/api/whale-cursor`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/config` | 当前配置 + 皮肤列表（读 `skin.json`）+ 屏幕几何 |
+| POST | `/config` | 校验 → 写回 `~/.config/whale-cursor.conf`（保留未知键）→ 重启 `whale-cursor`（user systemd） |
+| GET | `/screenshot` | 现截一张（`spectacle`）→ 写 `$DSH_HOME/whale-cursor/screenshots/` → 返回 URL/尺寸/耗时 |
+| GET | `/screenshot.png` | 最近一张 PNG |
+| POST | `/cursor_move` `{x,y}` | `ai-mouse move` + 写 `/tmp/whale-cursor.pos`（逻辑坐标） |
+| POST | `/click` `{x?,y?,button?}` | 可选先 move → `ai-mouse click/rclick/dclick` |
+
+安全：每个请求自己校验 host 侧鉴权（该前缀会绕过宿主 `/api` 的 cookie 校验，插件内 fail-closed）；x/y 限屏幕内；限流（最小间隔 + 窗口配额）。
+
+### 安装 / 验证
+
+```bash
+# dsh3 测试实例（数据 ~/.dsh-test）
+dsh plugin --profile web add /main/app/github/dsh-whale-pointer/dsh
+# 起 dsh3 → 打开插件页 → 看到中间截图 + 配置表单
+```
+
+- 测试：`cd dsh && npm test` → **17/17**（含 4 条「注入缺陷必 FAIL」守卫 + 独立端口 3199 的 e2e）
+- ⚠️ 本机 dsh3（node，3082）与 **dsh3-go** 抢 3082 → 验证时用 `--port 3190` 临时起（`DSH_HOME=~/.dsh-test`）。
+- dsh1 的正式安装/重启要另行确认（重启 dsh-web 会切断当前会话）。
 
 ---
 
