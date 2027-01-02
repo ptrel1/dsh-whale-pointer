@@ -581,6 +581,9 @@ const staticTests = [
     const src = readFileSync(join(PKG_DIR, 'lib', 'client.js'), 'utf8')
     assert.ok(src.includes("'plugins.bundle.config'"))
     assert.ok(src.includes("key: 'dsh-whale-cursor'"))
+    // 会话顶部标签页（conversation.view）—— ITR 看板/会话瘦身同款插槽
+    assert.ok(src.includes("'conversation.view'"))
+    assert.ok(src.includes("id: 'whale-cursor'"))
     assert.ok(src.includes('__ModuleLoader__'))
     // 轮询纪律：间隔必须 >= 30s
     const m = /AUTO_REFRESH_MS = (\d+)/.exec(src)

@@ -40,7 +40,7 @@
       var CSS_ID = 'dsh-whale-cursor-styles'
 
       var CSS_TEXT = [
-        '.wc-root { display: flex; flex-direction: column; gap: 16px; font-size: 13px; }',
+        '.wc-root { box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; font-size: 13px; width: 100%; max-width: 1180px; margin: 0 auto; padding: 12px 20px 20px; min-width: 0; }',
         '.wc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }',
         '.wc-title { font-size: 14px; font-weight: 600; }',
         '.wc-muted { font-size: 12px; opacity: .68; margin: 0; }',
@@ -375,6 +375,16 @@
             return ctx.slots.register({
               name: 'plugins.bundle.config',
               key: 'dsh-whale-cursor',
+            }, WhaleCursorPanel)
+          })
+          // 会话顶部标签页（和「ITR 看板」「会话瘦身」同一排）：conversation.view
+          ctx.slots.inject('conversation.view', function () {
+            return ctx.slots.register({
+              name: 'conversation.view',
+              id: 'whale-cursor',
+              order: 70,
+              label: function () { return '大肥鱼' },
+              inject: function (sessionId) { void sessionId; return {} },
             }, WhaleCursorPanel)
           })
         }
