@@ -610,6 +610,8 @@ const staticTests = [
     assert.ok(m !== null && Number(m[1]) >= 30000, 'AUTO_REFRESH_MS 必须 >= 30000')
     // 「点图 → 点击 → 立刻重抓一帧」：输入后马上能看到结果（远程控制的基础）
     assert.ok(src.includes('return capture(true)'), 'clickAt 成功后要调 capture(true) 重抓一帧')
+    // ⚠️ 点击坐标必须用全尺寸（fullWidth/fullHeight），不能用预览的 shot.width（1280→会偏一半）
+    assert.ok(src.includes('var fullW = shot.fullWidth || shot.width'), 'clickAt 必须按 fullWidth 换算')
   }),
 
   test('静态：host 路由自己补鉴权（不依赖 /api 前缀的 cookie 校验）', async () => {

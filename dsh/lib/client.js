@@ -212,8 +212,11 @@
           var rect = ev.currentTarget.getBoundingClientRect()
           var rx = (ev.clientX - rect.left) / rect.width
           var ry = (ev.clientY - rect.top) / rect.height
-          var x = Math.round(rx * shot.width)
-          var y = Math.round(ry * shot.height)
+          // ⚠️ shot.width 是预览图宽（1280）；点击坐标必须按全尺寸算（fullWidth=2560 物理像素）
+          var fullW = shot.fullWidth || shot.width
+          var fullH = shot.fullHeight || shot.height
+          var x = Math.round(rx * fullW)
+          var y = Math.round(ry * fullH)
           setBusy('click')
           request('/click', { method: 'POST', body: { x: x, y: y, button: 'left' } }).then(function (json) {
             if (!alive.current) return
