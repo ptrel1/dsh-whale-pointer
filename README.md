@@ -17,7 +17,7 @@
 | `core/mouse/ai-mouse` 真鼠标注入（uinput） | ✅ **Linux 可用** | 绝对坐标；`/dev/uinput` 需有本人 ACL/权限 |
 | 缓动 / 长静置渐隐 | ✅ | 见下"配置" |
 | `core/preview/` 操作预览服务（MJPEG，:5018） | ⏳ **未做** | 只是占位 |
-| `dsh/` dsh 插件（配置页 + 屏幕截图预览 + 工具） | ✅ **可用（dsh3 验证 2027-01-01）** | 见「dsh 插件」：配置页中间=屏幕截图；`/api/whale-cursor/*` 5 个接口 |
+| `dsh/` dsh 插件（配置页 + 屏幕截图预览 + 工具） | ✅ **可用（dsh3 验证 2027-01-01 · dsh1 已装 2027-01-02）** | 见「dsh 插件」：配置页中间=屏幕截图；`/api/whale-cursor/*` 5 个接口 |
 | **macOS** 假指针 | ⏳ **未做** | 计划：NSWindow / 悬浮层 + CGEvent 指针（详见「跨平台：macOS」） |
 | **macOS 系统光标** | ✅ **可行（第三方工具）** | 用 Mousecape-swiftUI 导入 `.ani`，见「跨平台：macOS」 |
 | **Windows** | ⏳ **未做** | 计划：分层窗口 WS_EX_LAYERED + SendInput |
@@ -263,7 +263,17 @@ dsh plugin --profile web add /main/app/github/dsh-whale-pointer/dsh
 # 起 dsh3 → 打开插件页 → 看到中间截图 + 配置表单
 ```
 
-- 测试：`cd dsh && npm test` → **17/17**（含 4 条「注入缺陷必 FAIL」守卫 + 独立端口 3199 的 e2e）
+- 测试：`cd dsh && npm test` → **18/18**（含 5 条「注入缺陷必 FAIL」守卫 + 独立端口 3199 的 e2e）
+
+### 版本兼容（dsh 0.2.x / 0.3.x）
+
+| 宿主 | 鉴权方式 |
+|---|---|
+| 0.2.x（dsh3 测试实例） | webServer 不传 peer → 插件自己调 `connection.admit(req)`（缺失 fail-closed 503） |
+| 0.3.x（dsh1） | webServer 路由自带鉴权并传 `handler(req, res, peer)` → 插件只判 `peer.principal.kind === 'owner'` |
+
+⚠️ 0.3.x 里**不能**再调 `connection.admit()`：它内部读 `this.authentication` 会触发 cordis 的
+`cannot get property "connection.authentication" without inject`（除非在 inject 里声明 connection）。
 - ⚠️ 本机 dsh3（node，3082）与 **dsh3-go** 抢 3082 → 验证时用 `--port 3190` 临时起（`DSH_HOME=~/.dsh-test`）。
 - dsh1 的正式安装/重启要另行确认（重启 dsh-web 会切断当前会话）。
 
