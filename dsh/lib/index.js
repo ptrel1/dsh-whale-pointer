@@ -869,6 +869,9 @@ export function apply(ctx) {
   if (server === undefined || typeof server.register !== 'function') {
     return
   }
+  // 兜底清理：启动时先扫一次截图目录（上一进程留下的多余文件）
+  try { pruneShots(resolvePaths()) } catch { /* 清理失败不影响插件加载 */ }
+
   const limiters = {
     screenshot: createLimiter({
       windowMs: SCREENSHOT_WINDOW_MS,
