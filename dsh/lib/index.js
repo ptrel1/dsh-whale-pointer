@@ -77,10 +77,12 @@ const FALLBACK_SCREEN = {
   source: 'fallback',
 }
 
-/** 截图最小间隔与窗口配额：一次 spectacle 约 0.8s 且要起进程，不能刷。 */
-const SCREENSHOT_MIN_INTERVAL_MS = 2000
+/** 截图最小间隔与窗口配额：一次 spectacle 约 0.8s 且要起进程，不能刷。
+ *  20270102：从 2000ms/20 放宽到 500ms/60 —— 前端「点图 = 点击并把结果重新抓一帧」，
+ *  一次操作一次截图（~0.8s），2s 的最小间隔会把连续操作的补帧直接 429 掉。 */
+const SCREENSHOT_MIN_INTERVAL_MS = 500
 const SCREENSHOT_WINDOW_MS = 60000
-const SCREENSHOT_WINDOW_MAX = 20
+const SCREENSHOT_WINDOW_MAX = 60
 /** 鼠标动作的最小间隔与窗口配额。 */
 const ACTION_MIN_INTERVAL_MS = 80
 const ACTION_WINDOW_MS = 60000

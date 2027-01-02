@@ -252,7 +252,7 @@ mousecloak create <dir> -o x.cape     # 目录 → cape（交互式；⚠️ 实
 |---|---|---|
 | GET | `/config` | 当前配置 + 皮肤列表（读 `skin.json`）+ 屏幕几何 |
 | POST | `/config` | 校验 → 写回 `~/.config/whale-cursor.conf`（保留未知键）→ 重启 `whale-cursor`（user systemd） |
-| GET | `/screenshot` | 现截一张（`spectacle`）→ 生成**预览 JPEG（1280 宽 q75，约 110KB）** + **高清 PNG（全尺寸，约 1.8MB）** → 返回 `url`/`hdUrl`/宽高/字节 |
+| GET | `/screenshot` | 现截一张（`spectacle`）→ 生成**预览 JPEG（1280 宽 q75，约 110KB）** + **高清 PNG（全尺寸，约 1.8MB）** → 返回 `url`/`hdUrl`/宽高/字节。⚠️ 点图（`/click`）后前端会**立刻再抓一帧**（`capture(true)`，约 1s 看到结果），所以限流从 2000ms/20 放宽到 **500ms/60** |
 | GET | `/screenshot.jpg` | 最近一张**预览** JPEG（默认前端只取它） |
 | GET | `/screenshot.png` | 最近一张**高清** PNG（点「查看高清」才取） |
 | POST | `/cursor_move` `{x,y}` | `ai-mouse move` + 写 `/tmp/whale-cursor.pos`（逻辑坐标） |

@@ -608,6 +608,8 @@ const staticTests = [
     // 轮询纪律：间隔必须 >= 30s
     const m = /AUTO_REFRESH_MS = (\d+)/.exec(src)
     assert.ok(m !== null && Number(m[1]) >= 30000, 'AUTO_REFRESH_MS 必须 >= 30000')
+    // 「点图 → 点击 → 立刻重抓一帧」：输入后马上能看到结果（远程控制的基础）
+    assert.ok(src.includes('return capture(true)'), 'clickAt 成功后要调 capture(true) 重抓一帧')
   }),
 
   test('静态：host 路由自己补鉴权（不依赖 /api 前缀的 cookie 校验）', async () => {

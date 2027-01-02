@@ -165,14 +165,17 @@
           }).catch(fail)
         }
 
-        function capture() {
+        // quiet=true：操作后补帧用——不清提示、失败也不盖掉「已点击」的成功提示
+        function capture(quiet) {
           setBusy('shot')
           return request('/screenshot').then(function (json) {
             if (!alive.current) return
             setShot(json)
             setHd(false)
-            setMsg(null)
-          }).catch(fail).then(function () {
+            if (quiet !== true) setMsg(null)
+          }).catch(function (error) {
+            if (quiet !== true) fail(error)
+          }).then(function () {
             if (alive.current) setBusy('')
           })
         }
@@ -215,6 +218,8 @@
           request('/click', { method: 'POST', body: { x: x, y: y, button: 'left' } }).then(function (json) {
             if (!alive.current) return
             setMsg({ kind: 'ok', text: '已把鼠标移到 ' + json.moved.x + ',' + json.moved.y + ' 并左键单击' })
+            // 操作后立刻重抓一帧（点完马上看到结果，不用等 30s 自动刷新）
+            return capture(true)
           }).catch(fail).then(function () {
             if (alive.current) setBusy('')
           })
