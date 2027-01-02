@@ -669,7 +669,17 @@ function serviceOf(ctx, key) {
 }
 
 /**
+ * dsh 0.3.x 的路由鉴权：webServer 已完成认证并把 peer 传进 handler，
+ * 这里只判 principal —— 能移动真鼠标/截图，只允许 owner。
+ * @returns undefined = 放行；403 = 非 owner。
+ */
+export function ownerRejection(peer) {
+  return peer !== null && typeof peer === 'object' && peer.principal?.kind === 'owner' ? undefined : 403
+}
+
+/**
  * 补上宿主 /api 前缀上的那套鉴权（本插件的 prefix 路由绕过了它）。
+ * 仅用于 dsh 0.2.x（webServer 不传 peer 时）。
  * @returns undefined = 放行；否则是应回给客户端的 HTTP 状态码（401/403/503）。
  */
 export function authorizeRequest(ctx, req) {
@@ -817,12 +827,17 @@ export function apply(ctx) {
     }),
   }
 
-  const handler = async (req, res) => {
+  // 回调签名：(req, res, peer)。
+  // dsh 0.3.x 起 webServer 路由自带鉴权（默认 auth='required'），并把已认证的 peer 作为第 3 参传入；
+  // 0.2.x 的 webServer 不认 auth、只叫 (req,res) → peer 为 undefined，此时回退到自己调 connection.admit。
+  // ⚠️ 0.3.x 里不能再调 connection.admit：admit 内部读 this.authentication 会触发 cordis 的
+  //    「cannot get property "connection.authentication" without inject」——除非在 inject 里声明 connection。
+  const handler = async (req, res, peer) => {
     const url = new URL(req.url ?? '/', 'http://whale-cursor.invalid')
     const subPath = url.pathname.slice(API_PREFIX.length) || '/'
     const method = (req.method || 'GET').toUpperCase()
     try {
-      const rejection = authorizeRequest(ctx, req)
+      const rejection = peer !== undefined ? ownerRejection(peer) : authorizeRequest(ctx, req)
       if (rejection !== undefined) {
         sendJson(res, rejection, {
           ok: false,
@@ -928,9 +943,9 @@ export function apply(ctx) {
   }
 
   if (typeof ctx.effect === 'function') {
-    ctx.effect(() => server.register({ kind: 'prefix', path: API_PREFIX, handler }), 'whale-cursor: api routes')
+    ctx.effect(() => server.register({ kind: 'prefix', path: API_PREFIX, auth: 'required', handler }), 'whale-cursor: api routes')
   } else {
-    server.register({ kind: 'prefix', path: API_PREFIX, handler })
+    server.register({ kind: 'prefix', path: API_PREFIX, auth: 'required', handler })
   }
 }
 

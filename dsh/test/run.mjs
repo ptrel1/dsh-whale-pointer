@@ -338,6 +338,21 @@ const guardTests = [
     }
   }),
 
+  test('守卫·peer owner：去掉 kind 判断 ⇒ 坏版本放行 share-viewer（必须 FAIL）', async () => {
+    const good = await import(pathToFileURL(SRC_INDEX).href)
+    const mutant = mutatedModule('peer',
+      "return peer !== null && typeof peer === 'object' && peer.principal?.kind === 'owner' ? undefined : 403",
+      'return undefined')
+    try {
+      assert.equal(good.ownerRejection({ principal: { kind: 'owner' } }), undefined)
+      assert.equal(good.ownerRejection({ principal: { kind: 'share-viewer' } }), 403)
+      const bad = await import(mutant.url)
+      assert.equal(bad.ownerRejection({ principal: { kind: 'share-viewer' } }), undefined)
+    } finally {
+      mutant.cleanup()
+    }
+  }),
+
   test('守卫·限流最小间隔：去掉判断 ⇒ 坏版本放行第二次（必须 FAIL）', async () => {
     const good = await import(pathToFileURL(SRC_INDEX).href)
     const mutant = mutatedModule('limit',
@@ -392,7 +407,10 @@ async function e2e() {
       res.end('not found')
       return
     }
-    Promise.resolve(handler(req, res)).catch((error) => {
+    // 模拟 dsh 0.3.x：webServer 已鉴权，把 peer 作为第 3 参传进来（用请求头控制 principal.kind）
+    const peerKind = req.headers['x-test-peer']
+    const peer = peerKind ? { principal: { kind: peerKind } } : undefined
+    Promise.resolve(handler(req, res, peer)).catch((error) => {
       res.writeHead(500, { 'content-type': 'text/plain' })
       res.end(String(error))
     })
@@ -422,6 +440,15 @@ async function e2e() {
       assert.equal(r.status, 401)
       assert.equal(r.payload.ok, false)
       return 'e2e · 无 cookie/围栏 → 401'
+    })())
+
+    // 0.3.x peer 鉴权：只允许 owner
+    cases.push(await (async () => {
+      const viewer = await call('/config', { headers: { 'x-test-peer': 'share-viewer' } })
+      assert.equal(viewer.status, 403)
+      const owner = await call('/config', { headers: { 'x-test-peer': 'owner' } })
+      assert.equal(owner.status, 200)
+      return 'e2e · peer 非 owner → 403；owner → 200'
     })())
 
     // GET config
