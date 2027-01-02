@@ -252,12 +252,19 @@ mousecloak create <dir> -o x.cape     # 目录 → cape（交互式；⚠️ 实
 |---|---|---|
 | GET | `/config` | 当前配置 + 皮肤列表（读 `skin.json`）+ 屏幕几何 |
 | POST | `/config` | 校验 → 写回 `~/.config/whale-cursor.conf`（保留未知键）→ 重启 `whale-cursor`（user systemd） |
-| GET | `/screenshot` | 现截一张（`spectacle`）→ 写 `$DSH_HOME/whale-cursor/screenshots/` → 返回 URL/尺寸/耗时 |
-| GET | `/screenshot.png` | 最近一张 PNG |
+| GET | `/screenshot` | 现截一张（`spectacle`）→ 生成**预览 JPEG（1280 宽 q75，约 110KB）** + **高清 PNG（全尺寸，约 1.8MB）** → 返回 `url`/`hdUrl`/宽高/字节 |
+| GET | `/screenshot.jpg` | 最近一张**预览** JPEG（默认前端只取它） |
+| GET | `/screenshot.png` | 最近一张**高清** PNG（点「查看高清」才取） |
 | POST | `/cursor_move` `{x,y}` | `ai-mouse move` + 写 `/tmp/whale-cursor.pos`（逻辑坐标） |
 | POST | `/click` `{x?,y?,button?}` | 可选先 move → `ai-mouse click/rclick/dclick` |
 
 安全：每个请求自己校验 host 侧鉴权（该前缀会绕过宿主 `/api` 的 cookie 校验，插件内 fail-closed）；x/y 限屏幕内；限流（最小间隔 + 窗口配额）。
+
+### 磁盘与自动清理
+
+- 每张截图 = 一组 `shot-<ts>.jpg`（预览）+ `shot-<ts>.png`（高清）；只保留最近 **3 组**（`KEEP_SHOTS`）
+- 清理时机：**每次截图后** + **插件加载（apply）时** 各扫一次，旧的一组两个文件一起删
+- 随手可用 `du -sh ~/.dsh/whale-cursor/screenshots` 看占用（最多约 3×2MB）
 
 ### 安装 / 验证
 
