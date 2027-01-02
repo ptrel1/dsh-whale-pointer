@@ -86,8 +86,13 @@ const ACTION_MIN_INTERVAL_MS = 80
 const ACTION_WINDOW_MS = 60000
 const ACTION_WINDOW_MAX = 120
 
-/** 保留最近几张截图（磁盘占用：一张 2560x1600 的 PNG 约 2~4MB）。 */
+/** 保留最近几张截图（磁盘占用：一张 2560x1600 的 PNG 约 2~4MB + 预览 JPEG ~100KB）。 */
 const KEEP_SHOTS = 3
+
+/** 预览图：JPEG 宽 1280 / 质量 75（实测 2560x1600 截屏 1.77MB → 111KB，约 1/16）。
+ *  默认只传预览；点「查看高清」再单独取全尺寸 PNG（浏览器缓存 no-store，按需加载）。 */
+export const PREVIEW_WIDTH = 1280
+export const PREVIEW_QUALITY = 75
 
 // ---------------------------------------------------------------------------
 // 路径与运行环境（全部可用环境变量覆盖，便于测试注入；默认就是本机真实路径）
@@ -111,6 +116,7 @@ export function resolvePaths(env = process.env) {
     bin: env.WHALE_CURSOR_BIN || join(home, '.local', 'bin', 'whale-cursor'),
     aiMouse: env.WHALE_CURSOR_AI_MOUSE || join(home, '.local', 'bin', 'ai-mouse'),
     spectacle: env.WHALE_CURSOR_SPECTACLE || 'spectacle',
+    magick: env.WHALE_CURSOR_MAGICK || 'magick',
     kscreenDoctor: env.WHALE_CURSOR_KSCREEN || 'kscreen-doctor',
     // 以下两个只给测试注入桩脚本用，正常情况就是系统自带的 systemctl / systemd-run。
     systemctl: env.WHALE_CURSOR_SYSTEMCTL || 'systemctl',
@@ -424,31 +430,43 @@ export function pngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
 }
 
-/** 截图目录里最近的一张（文件名里带时间戳，按名倒序即可）。 */
+/** 截图目录里最近的一张（stem 带时间戳，按名倒序）；返回预览 jpg 与高清 png 两个产物。 */
 export function latestShot(paths) {
   const dir = join(paths.stateDir, 'screenshots')
-  let names = []
+  let stems = []
   try {
-    names = readdirSync(dir).filter(f => /^shot-\d+\.png$/.test(f)).sort().reverse()
+    stems = [...new Set(readdirSync(dir)
+      .filter(f => /^shot-\d+\.(jpg|png)$/.test(f))
+      .map(f => f.replace(/\.(jpg|png)$/, '')))]
+      .sort().reverse()
   } catch {
     return null
   }
-  if (names.length === 0) return null
-  const file = join(dir, names[0])
-  try {
-    const stat = statSync(file)
-    return { file, name: names[0], bytes: stat.size, mtimeMs: Math.round(stat.mtimeMs) }
-  } catch {
-    return null
+  if (stems.length === 0) return null
+  const stem = stems[0]
+  const pick = ext => {
+    const file = join(dir, `${stem}.${ext}`)
+    try { return { file, bytes: statSync(file).size } } catch { return null }
   }
+  const jpg = pick('jpg')
+  const png = pick('png')
+  if (jpg === null && png === null) return null
+  let mtimeMs = 0
+  try { mtimeMs = Math.round(statSync((jpg ?? png).file).mtimeMs) } catch { /* 刚被清理 */ }
+  return { stem, jpg, png, mtimeMs }
 }
 
 function pruneShots(paths) {
   const dir = join(paths.stateDir, 'screenshots')
   try {
-    const names = readdirSync(dir).filter(f => /^shot-\d+\.png$/.test(f)).sort().reverse()
-    for (const stale of names.slice(KEEP_SHOTS)) {
-      try { unlinkSync(join(dir, stale)) } catch { /* 清理失败不影响本次截图 */ }
+    const stems = [...new Set(readdirSync(dir)
+      .filter(f => /^shot-\d+\.(jpg|png)$/.test(f))
+      .map(f => f.replace(/\.(jpg|png)$/, '')))]
+      .sort().reverse()
+    for (const stale of stems.slice(KEEP_SHOTS)) {
+      for (const ext of ['jpg', 'png']) {
+        try { unlinkSync(join(dir, `${stale}.${ext}`)) } catch { /* 该扩展名的文件不存在 */ }
+      }
     }
   } catch {
     // 清理失败不影响本次截图
@@ -456,7 +474,8 @@ function pruneShots(paths) {
 }
 
 /**
- * 现截一张屏幕截图。
+ * 现截一张屏幕截图：spectacle 出全尺寸 PNG（高清），再压一张 JPEG 宽 1280 的预览。
+ * 默认前端只加载预览（省 ~94% 流量）；「查看高清」时才去取 PNG。
  * @returns {ok:true, ...} 或 {ok:false, error}。
  */
 export async function captureScreenshot(paths) {
@@ -467,12 +486,12 @@ export async function captureScreenshot(paths) {
     return { ok: false, error: `建截图目录失败: ${String(error)}` }
   }
   const startedAt = Date.now()
-  const file = join(dir, `shot-${startedAt}.png`)
-  const result = await run(paths.spectacle, ['-b', '-n', '-f', '-o', file], {
+  const pngFile = join(dir, `shot-${startedAt}.png`)
+  const result = await run(paths.spectacle, ['-b', '-n', '-f', '-o', pngFile], {
     timeoutMs: 15000,
     env: userEnv(paths),
   })
-  if (result.code !== 0 || !existsSync(file)) {
+  if (result.code !== 0 || !existsSync(pngFile)) {
     return {
       ok: false,
       error: `spectacle 截图失败 (code ${result.code}): ${result.stderr.trim().slice(0, 300)}`,
@@ -480,25 +499,60 @@ export async function captureScreenshot(paths) {
   }
   let buffer
   try {
-    buffer = readFileSync(file)
+    buffer = readFileSync(pngFile)
   } catch (error) {
     return { ok: false, error: `读截图失败: ${String(error)}` }
   }
   const size = pngSize(buffer)
   if (size === null) return { ok: false, error: 'spectacle 产出的不是 PNG' }
-  pruneShots(paths)
-  const name = basename(file)
-  return {
-    ok: true,
-    file,
-    url: `${API_PREFIX}/screenshot.png?v=${startedAt}`,
+
+  // 预览图：JPEG 宽 1280、质量 75。转换失败就退回 PNG（功能不受影响，只是费流量）。
+  const jpgFile = join(dir, `shot-${startedAt}.jpg`)
+  let preview = {
+    file: pngFile,
     bytes: buffer.length,
+    mime: 'image/png',
     width: size.width,
     height: size.height,
+    url: `${API_PREFIX}/screenshot.png?v=${startedAt}`,
+  }
+  try {
+    const conv = await run(paths.magick, [
+      pngFile, '-resize', `${PREVIEW_WIDTH}x>`, '-quality', String(PREVIEW_QUALITY), jpgFile,
+    ], { timeoutMs: 10000 })
+    if (conv.code === 0 && existsSync(jpgFile)) {
+      const jpgBytes = statSync(jpgFile).size
+      const scale = Math.min(1, PREVIEW_WIDTH / size.width)
+      preview = {
+        file: jpgFile,
+        bytes: jpgBytes,
+        mime: 'image/jpeg',
+        width: Math.round(size.width * scale),
+        height: Math.round(size.height * scale),
+        url: `${API_PREFIX}/screenshot.jpg?v=${startedAt}`,
+      }
+    }
+  } catch {
+    // 压缩工具不可用 —— 用 PNG 预览兜底
+  }
+
+  pruneShots(paths)
+  return {
+    ok: true,
+    file: preview.file,
+    url: preview.url,
+    hdUrl: `${API_PREFIX}/screenshot.png?v=${startedAt}`,
+    bytes: preview.bytes,
+    width: preview.width,
+    height: preview.height,
+    mime: preview.mime,
+    fullBytes: buffer.length,
+    fullWidth: size.width,
+    fullHeight: size.height,
     ms: Date.now() - startedAt,
     capturedAt: new Date(startedAt).toISOString(),
     stamp: startedAt,
-    name,
+    name: basename(preview.file),
   }
 }
 
@@ -796,6 +850,7 @@ export async function clickCursor(paths, body) {
 const ROUTE_METHODS = {
   '/config': ['GET', 'POST'],
   '/screenshot': ['GET'],
+  '/screenshot.jpg': ['GET'],
   '/screenshot.png': ['GET'],
   '/cursor_move': ['POST'],
   '/click': ['POST'],
@@ -882,18 +937,23 @@ export function apply(ctx) {
         sendJson(res, shot.ok ? 200 : 502, shot)
         return
       }
-      if (subPath === '/screenshot.png') {
+      if (subPath === '/screenshot.jpg' || subPath === '/screenshot.png') {
         const latest = latestShot(paths)
         if (latest === null) {
           sendJson(res, 404, { ok: false, error: '还没有截图，先 GET /screenshot' })
           return
         }
+        // .jpg = 预览（1280 JPEG）；.png = 高清全尺寸（没有则退回另一份）
+        const want = subPath === '/screenshot.jpg'
+          ? (latest.jpg ?? latest.png)
+          : (latest.png ?? latest.jpg)
+        const mime = want === latest.png ? 'image/png' : 'image/jpeg'
         res.writeHead(200, {
-          'content-type': 'image/png',
+          'content-type': mime,
           'cache-control': 'no-store',
-          'content-length': String(latest.bytes),
+          'content-length': String(want.bytes),
         })
-        const stream = createReadStream(latest.file)
+        const stream = createReadStream(want.file)
         stream.on('error', () => { try { res.end() } catch { /* ignore */ } })
         stream.pipe(res)
         return

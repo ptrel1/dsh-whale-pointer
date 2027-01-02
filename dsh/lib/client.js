@@ -47,8 +47,11 @@
         '.wc-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }',
         // 截图预览：页面中间的大图（点图移动鼠标）
         '.wc-shot-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }',
+        '.wc-shot-box { width: 100%; display: flex; justify-content: center; }',
+        '.wc-shot-box-hd { display: block; overflow: auto; max-height: 78vh; border-radius: 12px; }',
         '.wc-shot { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 12px;',
         '  border: 1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.25)); cursor: crosshair; }',
+        '.wc-shot-hd { width: auto; max-width: none; border-radius: 0; }',
         '.wc-shot-empty { width: 100%; min-height: 220px; display: grid; place-items: center; border-radius: 12px;',
         '  border: 1px dashed var(--dsw-alias-border-subtle, rgba(127,127,127,.35));',
         '  color: var(--dsw-alias-label-tertiary, #888); font-size: 12px; }',
@@ -135,9 +138,14 @@
         var autoHook = useState(true)
         var auto = autoHook[0]
         var setAuto = autoHook[1]
+        var hdHook = useState(false)
+        var hd = hdHook[0]
+        var setHd = hdHook[1]
         var alive = useRef(true)
         var autoRef = useRef(true)
         autoRef.current = auto
+        var hdRef = useRef(false)
+        hdRef.current = hd
 
         function fail(error) {
           setMsg({ kind: 'err', text: String((error && error.message) || error) })
@@ -162,6 +170,7 @@
           return request('/screenshot').then(function (json) {
             if (!alive.current) return
             setShot(json)
+            setHd(false)
             setMsg(null)
           }).catch(fail).then(function () {
             if (alive.current) setBusy('')
@@ -223,9 +232,11 @@
         useEffect(function () {
           var timer = null
           function tick() {
-            if (!autoRef.current) return
-            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-              capture()
+            // 高清图开着时不自动刷（高清 PNG 1.8MB，30s 一刷等于没省流量）
+            if (autoRef.current && !hdRef.current) {
+              if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                capture()
+              }
             }
             timer = setTimeout(tick, AUTO_REFRESH_MS)
           }
@@ -266,13 +277,14 @@
           // 中间：屏幕截图预览
           h('div', { className: 'wc-shot-wrap' },
             shot
-              ? h('img', {
-                  className: 'wc-shot',
-                  src: shot.url,
-                  alt: '当前屏幕截图（点击可移动鼠标）',
-                  title: '点击图片 = 把鼠标移到该位置并左键单击',
-                  onClick: clickAt,
-                })
+              ? h('div', { className: 'wc-shot-box' + (hd ? ' wc-shot-box-hd' : '') },
+                  h('img', {
+                    className: 'wc-shot' + (hd ? ' wc-shot-hd' : ''),
+                    src: hd && shot.hdUrl ? shot.hdUrl : shot.url,
+                    alt: hd ? '高清截图（可滚动查看细节，点击可移动鼠标）' : '当前屏幕截图（点击可移动鼠标）',
+                    title: '点击图片 = 把鼠标移到该位置并左键单击',
+                    onClick: clickAt,
+                  }))
               : h('div', { className: 'wc-shot-empty' },
                   busy === 'shot' ? '正在截图…' : '还没有截图（点下面「刷新截图」）'),
             h('div', { className: 'wc-shot-bar' },
@@ -282,6 +294,14 @@
                 disabled: busy === 'shot',
                 onClick: function () { capture() },
               }, busy === 'shot' ? '截图…' : '刷新截图'),
+              shot && shot.hdUrl
+                ? h('button', {
+                    type: 'button',
+                    className: 'wc-btn',
+                    disabled: busy === 'shot',
+                    onClick: function () { setHd(!hd) },
+                  }, hd ? '看压缩预览' : '查看高清')
+                : null,
               h('label', { className: 'wc-check' },
                 h('input', {
                   type: 'checkbox',
@@ -291,8 +311,11 @@
                 '自动刷新 30s'),
               h('span', { className: 'wc-muted' },
                 shot
-                  ? '截于 ' + clock(shot.capturedAt) + ' · ' + shot.width + '×' + shot.height +
-                    ' · ' + Math.round(shot.bytes / 1024) + ' KB · 耗时 ' + shot.ms + ' ms'
+                  ? '截于 ' + clock(shot.capturedAt) + ' · ' +
+                    (hd && shot.fullWidth
+                      ? '高清 ' + shot.fullWidth + '×' + shot.fullHeight + ' · ' + Math.round((shot.fullBytes || shot.bytes) / 1024) + ' KB'
+                      : '预览 ' + shot.width + '×' + shot.height + ' · ' + Math.round(shot.bytes / 1024) + ' KB') +
+                    ' · 耗时 ' + shot.ms + ' ms'
                   : '截图由 spectacle 现场抓取（约 0.8s）'))),
           // 配置表单
           draft === null

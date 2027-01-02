@@ -103,6 +103,15 @@ function makeFixture() {
     `cp "${join(root, 'shot.png')}" "$out"`,
     'exit 0',
   ].join('\n'))
+  writeExec(join(bin, 'magick'), [
+    '#!/bin/sh',
+    `echo "magick $@" >> "${log}"`,
+    // 最后一个参数是输出文件；写一个 1x1 的假 JPEG（非空即可）
+    'out=""',
+    'for a in "$@"; do out="$a"; done',
+    'printf "\\377\\330\\377\\340\\000\\020JFIF\\000\\001\\001\\000\\000\\001\\000\\001\\000\\000\\377\\331" > "$out"',
+    'exit 0',
+  ].join('\n'))
   writeExec(join(bin, 'kscreen-doctor'), [
     '#!/bin/sh',
     'printf "Output: 1 eDP-2\\n"',
@@ -131,6 +140,7 @@ function makeFixture() {
     WHALE_CURSOR_BIN: join(bin, 'whale-cursor'),
     WHALE_CURSOR_AI_MOUSE: join(bin, 'ai-mouse'),
     WHALE_CURSOR_SPECTACLE: join(bin, 'spectacle'),
+    WHALE_CURSOR_MAGICK: join(bin, 'magick'),
     WHALE_CURSOR_KSCREEN: join(bin, 'kscreen-doctor'),
     WHALE_CURSOR_SYSTEMCTL: join(bin, 'systemctl'),
     WHALE_CURSOR_SYSTEMD_RUN: join(bin, 'systemd-run'),
@@ -492,21 +502,31 @@ async function e2e() {
       return 'e2e · POST /config 越界/未知皮肤 → 400 且不写盘'
     })())
 
-    // 截图
+    // 截图：默认返回压缩预览（JPEG 1280 宽）+ 高清 PNG 按需
     cases.push(await (async () => {
       const r = await call('/screenshot')
       assert.equal(r.status, 200, JSON.stringify(r.payload))
-      assert.equal(r.payload.width, 2560)
-      assert.equal(r.payload.height, 1600)
-      assert.ok(r.payload.url.startsWith('/api/whale-cursor/screenshot.png'))
+      assert.equal(r.payload.width, 1280)          // 预览 JPEG 宽 1280（原图 2560）
+      assert.equal(r.payload.height, 800)
+      assert.equal(r.payload.fullWidth, 2560)
+      assert.equal(r.payload.fullHeight, 1600)
+      assert.equal(r.payload.mime, 'image/jpeg')
+      // 走 magick 压了一张预览，msg 里要有 -resize 1280x> -quality 75
+      assert.match(fx.readLog(), /magick .*-resize 1280x> -quality 75 /)
+      assert.ok(r.payload.url.startsWith('/api/whale-cursor/screenshot.jpg'))
+      assert.ok(r.payload.hdUrl.startsWith('/api/whale-cursor/screenshot.png'))
       const again = await call('/screenshot')
       assert.equal(again.status, 429)
       assert.ok(again.payload.retryAfterMs > 0)
+      const jpg = await call('/screenshot.jpg')
+      assert.equal(jpg.status, 200)
+      assert.equal(jpg.type, 'image/jpeg')
+      assert.ok(jpg.payload.length > 0)
       const png = await call('/screenshot.png')
       assert.equal(png.status, 200)
       assert.equal(png.type, 'image/png')
       assert.equal(png.payload.length, 33)
-      return 'e2e · GET /screenshot 现截 + 限流 429 + /screenshot.png 取图'
+      return 'e2e · GET /screenshot 现截 + 预览 JPEG(1280) + 限流 429 + .jpg 预览 / .png 高清 取图'
     })())
 
     // cursor_move
