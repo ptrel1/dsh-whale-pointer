@@ -230,7 +230,11 @@ mousecloak create <dir> -o x.cape     # 目录 → cape（交互式；⚠️ 实
 ## dsh 插件（`dsh/` · `dsh-whale-cursor` 0.1.0）
 
 `dsh/` 是一个标准 DSH bundle 插件（`package.json` 的 `dsh.bundle.patch` → `cordis.patch.yml`）。
-在 dsh 的**插件详情页**里渲染一块面板（`lib/client.js`）：
+前端 `lib/client.js` 注册**两处**（同一个面板）：
+- `conversation.view` → 会话顶部标签栏的 **「大肥鱼」** 标签（`id:'whale-cursor'`, `order:70`，排在「ITR 看板」「会话瘦身」之后）
+- `plugins.bundle.config`（`key:'dsh-whale-cursor'`）→ 插件详情页的配置块
+
+面板长这样：
 
 ```
 ┌──────────────────────────────────────────────┐
